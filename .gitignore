@@ -3,3 +3,8 @@ out/
 .idea/
 *.iml
 .vscode/
+# Eclipse project files. The VS Code Java extension also creates these on its own.
+.project
+.classpath
+.settings/
+.factorypath

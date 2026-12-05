@@ -1,12 +1,12 @@
 # Java 8 Master Cheat Sheet (with Java 9 to 21 updates)
 
-**Lambdas, Streams, Collectors, Optional, Comparator, Date/Time, CompletableFuture** in one place.
-Simple words. Every example was compiled and run (179 checks, see the end).
+**Lambdas, Streams, Collectors, return types, Optional, Comparator, Date/Time, CompletableFuture** in one place.
+Simple words. Every example was compiled and run (225 checks, see the end).
 
 > **How to read this sheet**
 > - Code lines end with `// result`. That result is real output.
 > - A tag like **[9]** means "needs Java 9 or newer". No tag = works in **Java 8**.
-> - `Employee` data used in the examples is at the end of the sheet (section 20).
+> - `Employee` data used in the examples is at the end of the sheet (section 21).
 
 **Jump to:**
 [1 Big picture](#1-the-big-picture) |
@@ -17,20 +17,21 @@ Simple words. Every example was compiled and run (179 checks, see the end).
 [6 Terminal](#6-terminal-operations) |
 [7 Primitive](#7-primitive-streams) |
 [8 Collectors](#8-collectors) |
-[9 Optional](#9-optional) |
-[10 Comparator](#10-comparator-and-sorting) |
-[11 Helpers](#11-collection-map-and-string-helpers) |
-[12 Date/Time](#12-date-and-time) |
-[13 Async](#13-completablefuture) |
-[14 Parallel](#14-parallel-streams) |
-[15 Recipes](#15-recipes-copy-and-use) |
-[16 SQL](#16-sql-to-stream) |
-[17 Decide](#17-which-one-do-i-use) |
-[18 Traps](#18-traps-and-fixes) |
-[19 Speed](#19-speed-tips) |
-[20 Data](#20-the-sample-data) |
-[21 Java 9-21](#21-whats-new-after-java-8) |
-[22 Rules](#22-golden-rules)
+[9 Types](#9-which-type-do-i-get-back) |
+[10 Optional](#10-optional) |
+[11 Comparator](#11-comparator-and-sorting) |
+[12 Helpers](#12-collection-map-and-string-helpers) |
+[13 Date/Time](#13-date-and-time) |
+[14 Async](#14-completablefuture) |
+[15 Parallel](#15-parallel-streams) |
+[16 Recipes](#16-recipes-copy-and-use) |
+[17 SQL](#17-sql-to-stream) |
+[18 Decide](#18-which-one-do-i-use) |
+[19 Traps](#19-traps-and-fixes) |
+[20 Speed](#20-speed-tips) |
+[21 Data](#21-the-sample-data) |
+[22 Java 9-21](#22-whats-new-after-java-8) |
+[23 Rules](#23-golden-rules)
 
 ---
 
@@ -210,7 +211,7 @@ They **start** the pipeline. After one, the stream is closed.
 | Operation | Returns | Stops early? |
 |---|---|---|
 | `forEach(c)` | nothing | no |
-| `collect(collector)` | list / map / String / number ... | no |
+| `collect(collector)` | the collector decides (see [section 9](#9-which-type-do-i-get-back)) | no |
 | `toArray(String[]::new)` | array | no |
 | `toList()` **[16]** | **unmodifiable** `List` | no |
 | `count()` | `long` (not `int`) | no |
@@ -313,7 +314,7 @@ partitioningBy(e -> e.age() >= 40, mapping(Employee::name, toList()))
 // {false=[Alice, Carol, Dave, Frank, Grace, Heidi, Ivan], true=[Bob, Eve, Judy]}
 ```
 
-> `groupingBy` returns a `HashMap` (order not guaranteed). Pass `TreeMap::new` (sorted) or `LinkedHashMap::new` (insertion order) when order matters.
+> `groupingBy` and `toMap` promise **no** Map type and **no** order (Javadoc: "no guarantees on the type"; today's JDK gives a `HashMap`). Pass `TreeMap::new` (sorted) or `LinkedHashMap::new` (insertion order) when order matters.
 > `partitioningBy` **always** has both keys `true` and `false`.
 
 ### The two `toList`s
@@ -326,7 +327,115 @@ partitioningBy(e -> e.age() >= 40, mapping(Employee::name, toList()))
 
 ---
 
-## 9. Optional
+## 9. Which type do I get back?
+
+**The last method decides.** Every step before it gives back a `Stream`. The terminal step at the end decides the type.
+
+**Step 1: every intermediate step returns a `Stream`.** Here the comments show the **type**, not the output.
+
+```java
+staff.stream()                            // Stream<Employee>
+     .map(Employee::salary)               // Stream<Double>     (map can change what is inside)
+     .distinct()                          // Stream<Double>
+     .sorted(Comparator.reverseOrder())   // Stream<Double>
+     .skip(1)                             // Stream<Double>
+     .findFirst();                        // Optional<Double>   <- the terminal step decides. Result: Optional[105000.0]
+```
+
+> `salary()` returns a `double`. `map` boxes it, so you get `Stream<Double>`. `mapToDouble` would give a `DoubleStream`.
+
+**Step 2: look at the terminal step.**
+
+| Terminal step | Type you get | Why |
+|---|---|---|
+| `findFirst()` / `findAny()` | `Optional<T>` | the stream can be empty |
+| `min(cmp)` / `max(cmp)` / `reduce(op)` | `Optional<T>` | the stream can be empty |
+| `reduce(identity, op)` | `T` | it starts from `identity`, so there is always an answer |
+| `count()` | `long` (not `int`) | always a number |
+| `anyMatch` / `allMatch` / `noneMatch` | `boolean` | a yes/no question |
+| `toArray()` / `toArray(String[]::new)` | `Object[]` / `String[]` | |
+| `toList()` **[16]** | `List<T>` (unmodifiable) | |
+| `forEach(c)` | nothing (`void`) | |
+| `collect(collector)` | **the collector decides** | see step 3 |
+| `IntStream`: `sum()` / `average()` / `max()` | `int` / `OptionalDouble` / `OptionalInt` | an empty stream has a sum (`0`), but no average |
+
+**Could there be no answer?** Then you get an `Optional`. What an **empty** stream gives:
+
+| Code on an empty stream | Result |
+|---|---|
+| `findFirst()` / `reduce(Double::sum)` | `Optional.empty` |
+| `reduce(0.0, Double::sum)` | `0.0` |
+| `count()` / `IntStream.empty().sum()` | `0` |
+| `IntStream.empty().average()` | `OptionalDouble.empty` |
+| `collect(averagingDouble(Employee::salary))` | `0.0` (a collector gives `0`, not an `Optional`) |
+
+**Step 3: for `collect(..)`, look at the collector.** `T` is the item type. `Collectors.` is left out.
+
+| Collector | Type you get | Example with the section 21 data |
+|---|---|---|
+| `toList()` / `toSet()` | `List<T>` / `Set<T>` | 10 names / 3 cities |
+| `toCollection(TreeSet::new)` | `TreeSet<T>` | cities: `[Berlin, London, Paris]` |
+| `toMap(k, v)` / `toMap(k, v, merge)` | `Map<K, V>` | see the questions below |
+| `joining(",")` | `String` | first 3 names: `Alice,Bob,Carol` |
+| `counting()` | `Long` (not `Integer`) | `10` |
+| `summingInt(f)` / `summingDouble(f)` | `Integer` / `Double` | ages `346` / salaries `793000.0` |
+| `averagingInt(f)` / `averagingDouble(f)` | `Double` (both!) | ages `34.6` / salaries `79300.0` |
+| `minBy(cmp)` / `maxBy(cmp)` | `Optional<T>` | `maxBy` salary: an `Optional` holding Alice |
+| `summarizingInt(f)` | `IntSummaryStatistics` | ages: `getMax()` is `45` |
+| `groupingBy(f)` | `Map<K, List<T>>` | by department: `Sales` has 3 employees |
+| `groupingBy(f, downstream)` | `Map<K, D>` | `D` = what the downstream gives |
+| `groupingBy(f, TreeMap::new, downstream)` | `TreeMap<K, D>` | with `counting()`: `{Engineering=3, HR=2, Marketing=2, Sales=3}` |
+| `partitioningBy(p)` | `Map<Boolean, List<T>>` | always both keys, `false` and `true` |
+| `mapping(f, downstream)` | `D` (what the downstream gives) | |
+| `collectingAndThen(c, fn)` | what `fn` gives | `collectingAndThen(toList(), List::size)` -> `10` |
+
+**`groupingBy(key, downstream)`: the key type comes from `key`. The value type comes from `downstream`.**
+
+```java
+groupingBy(Employee::department)                                            // Map<String, List<Employee>>  (no downstream = toList())
+groupingBy(Employee::department, counting())                                // Map<String, Long>
+groupingBy(Employee::department, averagingDouble(Employee::salary))         // Map<String, Double>
+groupingBy(Employee::department, mapping(Employee::name, toList()))         // Map<String, List<String>>
+groupingBy(Employee::department, maxBy(comparingDouble(Employee::salary)))  // Map<String, Optional<Employee>>
+groupingBy(Employee::department, groupingBy(Employee::city, counting()))    // Map<String, Map<String, Long>>
+```
+
+> **Why `Optional` here?** `maxBy` must also work on an empty stream, so it always gives an `Optional`. Inside `groupingBy` every group has at least one item, so this `Optional` is never empty. That is why `o.get()` in recipe 7 is safe.
+> Want `Map<String, Employee>`? Use `collectingAndThen(maxBy(cmp), Optional::get)` or `toMap(Employee::department, Function.identity(), BinaryOperator.maxBy(cmp))`. Both give `{Engineering=Alice, HR=Eve, Marketing=Heidi, Sales=Judy}` (names shown).
+
+**Four interview questions.** `Collectors.` and `Comparator.` are left out. Keys are shown A-Z, because a plain `groupingBy` or `toMap` promises no order.
+
+| Question | Code after `staff.stream()` | Type | Result |
+|---|---|---|---|
+| Second highest salary | `.map(Employee::salary).distinct().sorted(reverseOrder()).skip(1).findFirst()` | `Optional<Double>` | `Optional[105000.0]` |
+| Highest paid per department | `.collect(groupingBy(Employee::department, maxBy(comparingDouble(Employee::salary))))` | `Map<String, Optional<Employee>>` | `{Engineering=Optional[Alice], HR=Optional[Eve], Marketing=Optional[Heidi], Sales=Optional[Judy]}` (names shown) |
+| Average salary per department | `.collect(groupingBy(Employee::department, averagingDouble(Employee::salary)))` | `Map<String, Double>` | `{Engineering=106666.66666666667, HR=59000.0, Marketing=70000.0, Sales=71666.66666666667}` |
+| Total salary per department | `.collect(toMap(Employee::department, Employee::salary, Double::sum))` | `Map<String, Double>` | `{Engineering=320000.0, HR=118000.0, Marketing=140000.0, Sales=215000.0}` |
+| Same total, with `groupingBy` | `.collect(groupingBy(Employee::department, summingDouble(Employee::salary)))` | `Map<String, Double>` | same as above |
+
+> In the `toMap` answer, `Double::sum` is the **merge function**: when two people are in the same department, their salaries are added. Without it, `toMap` throws (section 0, item 11).
+
+**The compiler checks the type for you.** These lines do **not** compile:
+
+| You write | The compiler says | Fix |
+|---|---|---|
+| `int n = staff.stream().count();` | `possible lossy conversion from long to int` | `long n = ..` |
+| `Double d = staff.stream().map(Employee::salary).findFirst();` | `Optional<Double> cannot be converted to Double` | add `.orElse(0.0)` (or `.orElseThrow()` **[10]**) |
+| `List<Employee> l = staff.stream().filter(..);` | `Stream<Employee> cannot be converted to List<Employee>` | end with a terminal step: `.collect(toList())` |
+| `Map<String, Integer> m = ..collect(groupingBy(.., counting()));` | `incompatible equality constraints Integer,Long` | `Map<String, Long>` |
+| `Map<String, Employee> m = ..collect(groupingBy(.., maxBy(..)));` | `incompatible equality constraints Employee,Optional<..>` | `Map<String, Optional<Employee>>`, or the two fixes above |
+
+**How to think, in 5 steps**
+
+1. Find the **last** method. Everything before it is still a `Stream`.
+2. Could there be **no answer**? (`findFirst`, `findAny`, `min`, `max`, `reduce(op)`, `minBy`, `maxBy`, `IntStream.average`) -> an `Optional` (`OptionalDouble` for `average`).
+3. A number that always exists? (`count`, `sum`, `reduce(identity, op)`) -> a plain value. `count()` is a `long`.
+4. `collect(..)`? Look at the collector (step 3 table). "Per department" or "per X" -> a `Map` with X as the key.
+5. In `groupingBy(key, downstream)`, the value type is what the **downstream** gives. No downstream -> `List<T>`.
+
+---
+
+## 10. Optional
 
 A box with **one value or nothing**. Use it as a **return type**, not as a field or parameter.
 
@@ -356,7 +465,7 @@ Stream.of(Optional.of("a"), Optional.<String>empty(), Optional.of("c")).flatMap(
 
 ---
 
-## 10. Comparator and sorting
+## 11. Comparator and sorting
 
 | Need | Code |
 |---|---|
@@ -384,7 +493,7 @@ Stream.of("b", null, "a").sorted(Comparator.nullsLast(Comparator.<String>natural
 
 ---
 
-## 11. Collection, Map and String helpers
+## 12. Collection, Map and String helpers
 
 **Map**
 
@@ -414,7 +523,7 @@ Stream.of("b", null, "a").sorted(Comparator.nullsLast(Comparator.<String>natural
 
 ---
 
-## 12. Date and Time
+## 13. Date and Time
 
 `java.time`: **immutable** (`date.plusDays(1)` returns a **new** object: use it!), thread-safe.
 
@@ -453,7 +562,7 @@ d.datesUntil(d.plusDays(3));                            // [9] stream of dates
 
 ---
 
-## 13. CompletableFuture
+## 14. CompletableFuture
 
 A **promise** of a value that arrives later. Chain steps without blocking.
 
@@ -489,7 +598,7 @@ CompletableFuture.<Integer>supplyAsync(() -> { throw new IllegalStateException("
 
 ---
 
-## 14. Parallel streams
+## 15. Parallel streams
 
 ```java
 list.parallelStream()     // or stream.parallel()
@@ -516,9 +625,9 @@ Rule: write it sequential, **measure**, then maybe go parallel. Waiting work: vi
 
 ---
 
-## 15. Recipes (copy and use)
+## 16. Recipes (copy and use)
 
-Data: the 10 employees in section 20. Results are real.
+Data: the 10 employees in section 21. Results are real.
 
 ```java
 // 1  names in a department
@@ -608,7 +717,7 @@ staff.stream().collect(Collectors.teeing(Collectors.counting(), Collectors.avera
 
 ---
 
-## 16. SQL to Stream
+## 17. SQL to Stream
 
 | SQL | Stream |
 |---|---|
@@ -635,7 +744,7 @@ staff.stream().collect(Collectors.teeing(Collectors.counting(), Collectors.avera
 
 ---
 
-## 17. Which one do I use?
+## 18. Which one do I use?
 
 **Which operation?**
 
@@ -679,7 +788,7 @@ staff.stream().collect(Collectors.teeing(Collectors.counting(), Collectors.avera
 
 ---
 
-## 18. Traps and fixes
+## 19. Traps and fixes
 
 | Trap | What happens | Fix |
 |---|---|---|
@@ -710,7 +819,7 @@ staff.stream().collect(Collectors.teeing(Collectors.counting(), Collectors.avera
 
 ---
 
-## 19. Speed tips
+## 20. Speed tips
 
 1. **`filter` early**, `map` later, `sorted` last: fewer items reach the costly steps. (Example: `map` then `filter` over 1000 items did 1000 mappings; `filter` then `map` did 9.)
 2. Numbers: `mapToInt(..).sum()` beats `Stream<Integer>` + `reduce` (no boxing).
@@ -724,7 +833,7 @@ staff.stream().collect(Collectors.teeing(Collectors.counting(), Collectors.avera
 
 ---
 
-## 20. The sample data
+## 21. The sample data
 
 The `Employee` used in all examples (`lessons/common/Sample.java`):
 
@@ -745,7 +854,7 @@ Totals: salary `793000.0`, average salary `79300.0`, average age `34.6`.
 
 ---
 
-## 21. What's new after Java 8
+## 22. What's new after Java 8
 
 Every row was checked on a real JDK. Details: [After Java 8](AFTER_JAVA8.md) | Easy to memorise: [Version Cheat Sheet](VERSION_CHEATSHEET.md).
 
@@ -777,7 +886,7 @@ Every row was checked on a real JDK. Details: [After Java 8](AFTER_JAVA8.md) | E
 
 ---
 
-## 22. Golden rules
+## 23. Golden rules
 
 1. No terminal operation -> nothing happens.
 2. A stream is used **once**.
@@ -794,10 +903,11 @@ Every row was checked on a real JDK. Details: [After Java 8](AFTER_JAVA8.md) | E
 
 ### How this sheet was verified
 
-Every example, every input/output picture and every recipe above was compiled and run:
+Every example, every input/output picture, every recipe and every type in section 9 above was compiled and run:
 
-- **128 Java 8 examples**, compiled with `--release 8` (so no newer API can hide in them) and again on Java 21.
+- **167 Java 8 examples**, compiled with `--release 8` (so no newer API can hide in them) and again on Java 21. In section 9, each result is stored in a variable with its type written out, so a wrong type would not compile.
 - **51 Java 9 to 21 examples**, compiled with `--release 21`.
+- **7 lines that the sheet says do not compile** were compiled too. Each one fails with the error the sheet shows.
 - Run the proof yourself: `./tools/check-cheatsheet.sh` (needs JDK 21). The "since Java N" tags are proven by `./tools/check-api-since.sh`.
 
 Official sources: [Stream package](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/package-summary.html) |

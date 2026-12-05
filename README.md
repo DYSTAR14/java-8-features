@@ -113,7 +113,7 @@ These lessons need **JDK 21** and run with `.\run-modern.ps1 1` (or `./run-moder
 
 | File | What it is |
 |---|---|
-| [**Master Cheat Sheet**](docs/CHEATSHEET.md) | Everything in one place: lambdas, streams, collectors, Optional, Comparator, Date/Time, CompletableFuture, 24 recipes, SQL map, traps, speed tips. 179 verified examples |
+| [**Master Cheat Sheet**](docs/CHEATSHEET.md) | Everything in one place: lambdas, streams, collectors, return types, Optional, Comparator, Date/Time, CompletableFuture, 24 recipes, SQL map, traps, speed tips. 225 verified checks |
 | [Interview Questions](docs/INTERVIEW_QUESTIONS.md) | 53 short Q&A: lambdas, streams, collectors, parallel, CompletableFuture |
 | [Version Cheat Sheet](docs/VERSION_CHEATSHEET.md) | **Start here for memory:** one keyword per Java version, and the same task written for each version |
 | [After Java 8](docs/AFTER_JAVA8.md) | What changed for each Java 8 feature in Java 9 to 21, with proof and an upgrade checklist |
@@ -163,19 +163,19 @@ java8_features/
 
 ## Health check: prove that everything works
 
-Run these four commands from the repo root (needs JDK 21). Each one should end without errors.
+Run these five commands from the repo root (needs JDK 21). Each one should end without errors.
 
 ```bash
 ./run.sh all               # 20 Java 21 lessons (compiled with --release 21)
 ./run-java8.sh all         # 20 original Java 8 lessons (compiled with --release 8)
 ./run-modern.sh all        # 3 lessons for Java 9-21 features
 ./tools/check-api-since.sh # 104 "added in Java N" claims, checked against the real JDK (about 2 minutes)
-./tools/check-cheatsheet.sh # 179 examples of the Master Cheat Sheet, compiled as Java 8 and as Java 21 (about 5 seconds)
+./tools/check-cheatsheet.sh # 225 checks of the Master Cheat Sheet: examples compiled as Java 8 and as Java 21, plus 7 lines that must not compile (about 10 seconds)
 ```
 
 On Windows use `.\run.ps1 all`, `.\run-java8.ps1 all` and `.\run-modern.ps1 all` (the last command needs Git Bash).
 
-Last full verification: JDK 21.0.12 (Temurin). All 43 programs ran, 104 of 104 version claims matched, and 179 of 179 cheat sheet examples gave the printed result.
+Last full verification: JDK 21.0.12 (Temurin). All 43 programs ran, 104 of 104 version claims matched, and 225 of 225 cheat sheet checks passed (they also pass on JDK 24).
 
 ## The 10 most important ideas (read again at the end)
 

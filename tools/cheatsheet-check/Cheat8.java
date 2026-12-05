@@ -27,6 +27,19 @@ public class Cheat8 {
         return calls[0] + " vs " + calls[1];
     }
 
+    /** Section 9 shows maps of employees by NAME (the Java 8 Employee class has no toString). Keys A-Z. */
+    static TreeMap<String, String> namesOf(Map<String, Employee> m) {
+        TreeMap<String, String> out = new TreeMap<String, String>();
+        for (Map.Entry<String, Employee> e : m.entrySet()) out.put(e.getKey(), e.getValue().name());
+        return out;
+    }
+
+    static TreeMap<String, String> namesOfOptional(Map<String, Optional<Employee>> m) {
+        TreeMap<String, String> out = new TreeMap<String, String>();
+        for (Map.Entry<String, Optional<Employee>> e : m.entrySet()) out.put(e.getKey(), e.getValue().map(Employee::name).toString());
+        return out;
+    }
+
     public static void main(String[] args) throws Exception {
         List<Employee> staff = Sample.employees();
         List<Integer> one5 = Arrays.asList(1, 2, 3, 4, 5);
@@ -99,6 +112,109 @@ public class Cheat8 {
         check("groupingBy 2 levels", staff.stream().collect(Collectors.groupingBy(Employee::department, TreeMap::new, Collectors.groupingBy(Employee::city, TreeMap::new, Collectors.counting()))).get("Sales"), "{Berlin=1, London=2}");
         check("partitioningBy", staff.stream().collect(Collectors.partitioningBy(e -> e.age() >= 40, Collectors.mapping(Employee::name, Collectors.toList()))), "{false=[Alice, Carol, Dave, Frank, Grace, Heidi, Ivan], true=[Bob, Eve, Judy]}");
         check("reducing", staff.stream().collect(Collectors.reducing(0.0, Employee::salary, Double::sum)), "793000.0");
+        // ---- section 9: which type do I get back?
+        //      Every result goes into a variable whose type is WRITTEN OUT, exactly as the sheet says.
+        //      So if a type in the sheet were wrong, this file would not compile.
+        Comparator<Employee> bySalary = Comparator.comparingDouble(Employee::salary);
+        // step 1: the type after each step
+        Stream<Employee> step1 = staff.stream();
+        Stream<Double> step2 = step1.map(Employee::salary);
+        Stream<Double> step3 = step2.distinct();
+        Stream<Double> step4 = step3.sorted(Comparator.reverseOrder());
+        Stream<Double> step5 = step4.skip(1);
+        Optional<Double> secondHighest = step5.findFirst();
+        check("type: step by step, then findFirst", secondHighest, "Optional[105000.0]");
+        // step 2: terminal steps
+        Optional<Employee> tFirst = staff.stream().findFirst();
+        Optional<Employee> tAny = staff.stream().findAny();
+        Optional<Employee> tMin = staff.stream().min(bySalary);
+        Optional<Employee> tMax = staff.stream().max(bySalary);
+        Optional<Double> tReduceOp = staff.stream().map(Employee::salary).reduce(Double::sum);
+        Double tReduceId = staff.stream().map(Employee::salary).reduce(0.0, Double::sum);
+        long tCount = staff.stream().count();
+        boolean tMatch = staff.stream().anyMatch(e -> e.age() > 40);
+        Object[] tObjects = staff.stream().toArray();
+        String[] tNames = staff.stream().map(Employee::name).toArray(String[]::new);
+        int tIntSum = IntStream.of(3, 1, 2).sum();
+        OptionalDouble tIntAvg = IntStream.of(3, 1, 2).average();
+        OptionalInt tIntMax = IntStream.of(3, 1, 2).max();
+        check("type: findFirst / findAny", tFirst.map(Employee::name) + " " + tAny.isPresent(), "Optional[Alice] true");
+        check("type: min / max", tMin.map(Employee::name) + " " + tMax.map(Employee::name), "Optional[Grace] Optional[Alice]");
+        check("type: reduce(op) / reduce(identity, op)", tReduceOp + " " + tReduceId, "Optional[793000.0] 793000.0");
+        check("type: count / anyMatch", tCount + " " + tMatch, "10 true");
+        check("type: toArray() / toArray(String[]::new)", tObjects.length + " " + tNames.length, "10 10");
+        check("type: IntStream sum / average / max", tIntSum + " " + tIntAvg + " " + tIntMax, "6 OptionalDouble[2.0] OptionalInt[3]");
+        // could there be no answer? (empty streams)
+        Optional<Double> eFirst = Stream.<Double>empty().findFirst();
+        Optional<Double> eReduceOp = Stream.<Double>empty().reduce(Double::sum);
+        Double eReduceId = Stream.<Double>empty().reduce(0.0, Double::sum);
+        long eCount = Stream.empty().count();
+        int eIntSum = IntStream.empty().sum();
+        OptionalDouble eIntAvg = IntStream.empty().average();
+        Double eAveraging = Stream.<Employee>empty().collect(Collectors.averagingDouble(Employee::salary));
+        check("empty: findFirst / reduce(op)", eFirst + " " + eReduceOp, "Optional.empty Optional.empty");
+        check("empty: reduce(0.0, op)", eReduceId, "0.0");
+        check("empty: count / IntStream sum", eCount + " " + eIntSum, "0 0");
+        check("empty: IntStream average", eIntAvg, "OptionalDouble.empty");
+        check("empty: averagingDouble collector", eAveraging, "0.0");
+        // step 3: collectors
+        List<String> cList = staff.stream().map(Employee::name).collect(Collectors.toList());
+        Set<String> cSet = staff.stream().map(Employee::city).collect(Collectors.toSet());
+        TreeSet<String> cTreeSet = staff.stream().map(Employee::city).collect(Collectors.toCollection(TreeSet::new));
+        Map<String, String> cToMap = staff.stream().collect(Collectors.toMap(Employee::name, Employee::city));
+        String cJoining = staff.stream().limit(3).map(Employee::name).collect(Collectors.joining(","));
+        Long cCounting = staff.stream().collect(Collectors.counting());
+        Integer cSumInt = staff.stream().collect(Collectors.summingInt(Employee::age));
+        Double cSumDouble = staff.stream().collect(Collectors.summingDouble(Employee::salary));
+        Double cAvgInt = staff.stream().collect(Collectors.averagingInt(Employee::age));
+        Double cAvgDouble = staff.stream().collect(Collectors.averagingDouble(Employee::salary));
+        Optional<Employee> cMaxBy = staff.stream().collect(Collectors.maxBy(bySalary));
+        IntSummaryStatistics cStats = staff.stream().collect(Collectors.summarizingInt(Employee::age));
+        Map<String, List<Employee>> cGrouping = staff.stream().collect(Collectors.groupingBy(Employee::department));
+        TreeMap<String, Long> cGroupingTree = staff.stream().collect(Collectors.groupingBy(Employee::department, TreeMap::new, Collectors.counting()));
+        Map<Boolean, List<Employee>> cPartition = staff.stream().collect(Collectors.partitioningBy(e -> e.age() >= 40));
+        List<String> cMapping = staff.stream().limit(2).collect(Collectors.mapping(Employee::name, Collectors.toList()));
+        Integer cAndThen = staff.stream().collect(Collectors.collectingAndThen(Collectors.toList(), List::size));
+        check("collector: toList / toSet sizes", cList.size() + " " + cSet.size(), "10 3");
+        check("collector: toCollection(TreeSet::new)", cTreeSet, "[Berlin, London, Paris]");
+        check("collector: toMap", cToMap.size() + " " + cToMap.get("Alice"), "10 London");
+        check("collector: joining", cJoining, "Alice,Bob,Carol");
+        check("collector: counting is a Long", cCounting, "10");
+        check("collector: summingInt / summingDouble", cSumInt + " " + cSumDouble, "346 793000.0");
+        check("collector: averagingInt / averagingDouble (both Double)", cAvgInt + " " + cAvgDouble, "34.6 79300.0");
+        check("collector: maxBy is an Optional", cMaxBy.map(Employee::name), "Optional[Alice]");
+        check("collector: summarizingInt", cStats.getMax(), "45");
+        check("collector: groupingBy(f)", cGrouping.get("Sales").size(), "3");
+        check("collector: groupingBy(f, TreeMap::new, counting())", cGroupingTree, "{Engineering=3, HR=2, Marketing=2, Sales=3}");
+        check("collector: partitioningBy keys", cPartition.keySet(), "[false, true]");
+        check("collector: mapping", cMapping, "[Alice, Bob]");
+        check("collector: collectingAndThen(toList(), List::size)", cAndThen, "10");
+        // groupingBy(key, downstream): the value type comes from the downstream
+        Map<String, List<Employee>> g1 = staff.stream().collect(Collectors.groupingBy(Employee::department));
+        Map<String, Long> g2 = staff.stream().collect(Collectors.groupingBy(Employee::department, Collectors.counting()));
+        Map<String, Double> g3 = staff.stream().collect(Collectors.groupingBy(Employee::department, Collectors.averagingDouble(Employee::salary)));
+        Map<String, List<String>> g4 = staff.stream().collect(Collectors.groupingBy(Employee::department, Collectors.mapping(Employee::name, Collectors.toList())));
+        Map<String, Optional<Employee>> g5 = staff.stream().collect(Collectors.groupingBy(Employee::department, Collectors.maxBy(bySalary)));
+        Map<String, Map<String, Long>> g6 = staff.stream().collect(Collectors.groupingBy(Employee::department, Collectors.groupingBy(Employee::city, Collectors.counting())));
+        check("groupingBy -> Map<String, List<Employee>>", g1.get("HR").size(), "2");
+        check("groupingBy counting -> Map<String, Long>", new TreeMap<String, Long>(g2), "{Engineering=3, HR=2, Marketing=2, Sales=3}");
+        check("groupingBy mapping -> Map<String, List<String>>", g4.get("Sales"), "[Carol, Dave, Judy]");
+        check("groupingBy groupingBy -> Map<String, Map<String, Long>>", new TreeMap<String, Long>(g6.get("Sales")), "{Berlin=1, London=2}");
+        Map<String, Employee> best1 = staff.stream().collect(Collectors.groupingBy(Employee::department, Collectors.collectingAndThen(Collectors.maxBy(bySalary), Optional::get)));
+        Map<String, Employee> best2 = staff.stream().collect(Collectors.toMap(Employee::department, Function.identity(), BinaryOperator.maxBy(bySalary)));
+        check("Map<String, Employee> with collectingAndThen(maxBy, Optional::get)", namesOf(best1), "{Engineering=Alice, HR=Eve, Marketing=Heidi, Sales=Judy}");
+        check("Map<String, Employee> with toMap + BinaryOperator.maxBy", namesOf(best2), "{Engineering=Alice, HR=Eve, Marketing=Heidi, Sales=Judy}");
+        // the four interview questions
+        check("Q1 second highest salary", staff.stream().map(Employee::salary).distinct().sorted(Comparator.reverseOrder()).skip(1).findFirst(), "Optional[105000.0]");
+        check("Q2 highest paid per department", namesOfOptional(g5), "{Engineering=Optional[Alice], HR=Optional[Eve], Marketing=Optional[Heidi], Sales=Optional[Judy]}");
+        check("Q3 average salary per department", new TreeMap<String, Double>(g3), "{Engineering=106666.66666666667, HR=59000.0, Marketing=70000.0, Sales=71666.66666666667}");
+        Map<String, Double> q4 = staff.stream().collect(Collectors.toMap(Employee::department, Employee::salary, Double::sum));
+        Map<String, Double> q4b = staff.stream().collect(Collectors.groupingBy(Employee::department, Collectors.summingDouble(Employee::salary)));
+        check("Q4 total salary per department (toMap + Double::sum)", new TreeMap<String, Double>(q4), "{Engineering=320000.0, HR=118000.0, Marketing=140000.0, Sales=215000.0}");
+        check("Q4 same total with groupingBy + summingDouble", new TreeMap<String, Double>(q4b), "{Engineering=320000.0, HR=118000.0, Marketing=140000.0, Sales=215000.0}");
+        // section 8 note: no Map type is promised, but today's JDK gives a HashMap
+        check("groupingBy gives a HashMap today", g1.getClass().getName(), "java.util.HashMap");
+        check("toMap gives a HashMap today", q4.getClass().getName(), "java.util.HashMap");
         // ---- recipes
         check("names in Engineering", staff.stream().filter(e -> e.department().equals("Engineering")).map(Employee::name).collect(Collectors.toList()), "[Alice, Bob, Frank]");
         check("average age", staff.stream().mapToInt(Employee::age).average().orElse(0), "34.6");
